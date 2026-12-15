@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CodeRunner Pintar: Game Edukasi Scratch & Python</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-light: #334155;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --team-a: #ef4444;
+      --team-a-bg: rgba(239, 68, 68, 0.15);
+      --team-b: #3b82f6;
+      --team-b-bg: rgba(59, 130, 246, 0.15);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+
+    /* Topbar */
+    .topbar {
+      display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+      background: var(--surface); border-bottom: 1px solid var(--surface-light);
+    }
+    .title { font-weight: 800; font-size: 1.15rem; flex: 1; letter-spacing: 0.3px; }
+    .iconbtn {
+      background: var(--surface-light); color: var(--text); border: none;
+      width: 38px; height: 38px; border-radius: 10px; cursor: pointer;
+      display: grid; place-items: center; transition: 0.2s;
+    }
+    .iconbtn:hover { background: var(--primary); }
+    .iconbtn[aria-pressed="false"] { opacity: 0.5; }
+
+    /* Status & Score Bar */
+    .oj-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 16px; background: #162032; border-bottom: 1px solid var(--surface-light);
+      gap: 12px; flex-wrap: wrap;
+    }
+    .oj-clock {
+      font-family: monospace; font-size: 1.3rem; font-weight: 800;
+      background: var(--bg); padding: 4px 12px; border-radius: 8px; color: var(--warning);
+    }
+    .oj-score { display: flex; gap: 16px; flex: 1; justify-content: center; }
+    .score-pill {
+      display: flex; align-items: center; gap: 8px; padding: 4px 12px;
+      border-radius: 99px; font-weight: 700; font-size: 0.9rem;
+    }
+    .score-pill.a { background: var(--team-a-bg); border: 1px solid var(--team-a); color: #fca5a5; }
+    .score-pill.b { background: var(--team-b-bg); border: 1px solid var(--team-b); color: #93c5fd; }
+
+    /* Main Arena */
+    .oj-wrap { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .oj-panels {
+      flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+      padding: 12px; overflow: hidden;
+    }
+    @media (max-width: 768px) {
+      .oj-panels { grid-template-columns: 1fr; overflow-y: auto; }
+    }
+
+    /* Team Panel */
+    .team-panel {
+      background: var(--surface); border-radius: var(--radius);
+      display: flex; flex-direction: column; overflow: hidden;
+      border: 2px solid var(--surface-light); position: relative;
+    }
+    .team-panel.a { border-color: var(--team-a); }
+    .team-panel.b { border-color: var(--team-b); }
+
+    .panel-head {
+      padding: 8px 14px; font-weight: 700; display: flex;
+      justify-content: space-between; align-items: center; font-size: 0.95rem;
+    }
+    .team-panel.a .panel-head { background: var(--team-a); color: white; }
+    .team-panel.b .panel-head { background: var(--team-b); color: white; }
+
+    /* Frozen Overlay (Penalty) */
+    .freeze-mask {
+      position: absolute; inset: 0; background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(4px); z-index: 20; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; padding: 20px;
+    }
+    .freeze-mask[hidden] { display: none; }
+
+    /* Map / Server Grid Stage */
+    .map-area {
+      flex: 1; position: relative; background:
+        radial-gradient(#334155 1px, transparent 1px),
+        linear-gradient(to bottom, #0f172a, #1e293b);
+      background-size: 20px 20px, 100% 100%;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 16px; min-height: 220px;
+    }
+
+    /* Order Pins */
+    .pin-grid { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+    .order-pin {
+      background: var(--surface-light); border: 2px solid #64748b; color: white;
+      padding: 12px 16px; border-radius: 12px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      transition: transform 0.15s, border-color 0.15s; min-width: 105px;
+      animation: pulse 1.8s infinite;
+    }
+    .order-pin:hover { transform: scale(1.06); border-color: var(--warning); }
+    @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); } 50% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); } }
+
+    /* Task Card (Quiz / Bug / Resource) */
+    .task-box {
+      width: 100%; max-width: 440px; background: #0f172a; border: 1px solid #475569;
+      border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 6px;
+      font-size: 0.75rem; font-weight: 700; text-transform: uppercase; width: fit-content;
+    }
+    .badge.scratch { background: #f59e0b; color: #000; }
+    .badge.python { background: #3b82f6; color: #fff; }
+    .badge.event { background: #ef4444; color: #fff; }
+    .badge.deploy { background: #10b981; color: #000; }
+
+    .code-snippet {
+      background: #1e293b; padding: 10px; border-radius: 8px;
+      font-family: 'Consolas', monospace; font-size: 0.85rem; color: #e2e8f0;
+      border-left: 3px solid var(--warning); white-space: pre-wrap;
+    }
+    .scratch-block {
+      background: #4c97ff; color: white; padding: 6px 10px; border-radius: 6px;
+      font-weight: 600; font-size: 0.82rem; margin: 3px 0; display: inline-block;
+      box-shadow: 0 2px 0 #3373cc;
+    }
+    .scratch-ctrl { background: #ffab19; box-shadow: 0 2px 0 #cf8b17; }
+    .scratch-op { background: #59c059; box-shadow: 0 2px 0 #389438; border-radius: 99px; }
+
+    .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .choice-btn {
+      background: var(--surface); border: 1px solid #475569; color: white;
+      padding: 10px; border-radius: 8px; cursor: pointer; font-weight: 600;
+      font-size: 0.85rem; text-align: left; transition: 0.15s;
+    }
+    .choice-btn:hover { background: var(--primary); border-color: var(--primary); }
+
+    /* Progress Bar (Driving / Packet Transfer) */
+    .progress-track {
+      width: 100%; height: 14px; background: #1e293b; border-radius: 99px;
+      overflow: hidden; border: 1px solid #475569; margin: 8px 0;
+    }
+    .progress-fill {
+      height: 100%; background: linear-gradient(90deg, #3b82f6, #10b981);
+      width: 0%; transition: width 0.2s linear;
+    }
+
+    /* Token / Kembalian Byte Builder */
+    .byte-pool { display: flex; gap: 6px; flex-wrap: wrap; }
+    .byte-chip {
+      background: #334155; border: 1px solid #64748b; color: #38bdf8;
+      padding: 6px 10px; border-radius: 8px; cursor: pointer; font-weight: 700;
+      font-family: monospace;
+    }
+    .byte-chip:hover { background: #0284c7; color: white; }
+
+    /* Overlays (Setup & Result) */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.88);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .overlay[hidden] { display: none; }
+    .panel {
+      background: var(--surface); border: 1px solid #475569; border-radius: 18px;
+      max-width: 780px; width: 100%; max-height: 92dvh; overflow-y: auto; padding: 24px;
+      position: relative;
+    }
+    .panel h1 { font-size: 1.5rem; margin-bottom: 6px; color: #60a5fa; }
+    .panel p { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 16px; }
+    .setup-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 640px) { .setup-cols { grid-template-columns: 1fr; } }
+    .setup-col h3 { font-size: 0.85rem; text-transform: uppercase; color: var(--text-muted); margin: 12px 0 6px; }
+    .options { display: flex; gap: 8px; flex-wrap: wrap; }
+    .opt {
+      background: var(--bg); border: 1px solid #475569; color: var(--text);
+      padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600;
+    }
+    .opt[aria-pressed="true"] { background: var(--primary); border-color: #60a5fa; color: white; }
+    .oj-names { display: flex; gap: 8px; }
+    .oj-names input {
+      width: 100%; background: var(--bg); border: 1px solid #475569; color: white;
+      padding: 8px 10px; border-radius: 8px; font-weight: 600;
+    }
+    .oj-how { margin-top: 16px; background: var(--bg); padding: 12px; border-radius: 10px; font-size: 0.85rem; }
+    .oj-how summary { cursor: pointer; font-weight: 700; color: #93c5fd; }
+    .oj-how ol { margin: 8px 0 0 20px; color: var(--text-muted); line-height: 1.5; }
+    .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+    .primary, .secondary {
+      padding: 10px 20px; border-radius: 10px; font-weight: 700; cursor: pointer; border: none; font-size: 0.95rem;
+    }
+    .primary { background: var(--primary); color: white; }
+    .primary:hover { background: var(--primary-hover); }
+    .secondary { background: var(--surface-light); color: white; }
+
+    /* Result Table */
+    .oj-tbl { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.9rem; }
+    .oj-tbl th, .oj-tbl td { padding: 10px; border-bottom: 1px solid #334155; text-align: left; }
+    .oj-tbl th { color: var(--text-muted); }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="title">🚀 CodeRunner Pintar <span style="font-size:0.75rem; font-weight:400; color:#94a3b8;">(Scratch & Python)</span></div>
+  <button class="iconbtn" id="btn-sfx" type="button" aria-pressed="true" title="Suara">🔊</button>
+  <button class="iconbtn" id="btn-fs" type="button" title="Layar Penuh">⛶</button>
+  <button class="iconbtn" id="open-settings" type="button" title="Pengaturan">⚙️</button>
+</header>
+
+<div class="oj-wrap">
+  <div class="oj-bar">
+    <div class="oj-clock" id="clock">06:00</div>
+    <div class="oj-score" id="score-bar"></div>
+  </div>
+  <div class="oj-panels" id="panels"></div>
+</div>
+
+<!-- OVERLAY PENGATURAN -->
+<div class="overlay" id="overlay-setup" role="dialog" aria-modal="true">
+  <div class="panel">
+    <h1>CodeRunner Pintar</h1>
+    <p>Jadi Engineer Kurir Data! Rebut tiket order dari server sebelum tim lawan, susun logika Blok (Scratch) & Kode Teks (Python), atasi bug di jaringan, dan alokasikan memori kembalian dengan tepat.</p>
+    
+    <div class="setup-cols">
+      <div class="setup-col">
+        <h3>Materi / Jenjang</h3>
+        <div class="options" id="opt-level">
+          <button class="opt" type="button" data-value="scratch" aria-pressed="true">Blok (Scratch)</button>
+          <button class="opt" type="button" data-value="python" aria-pressed="false">Teks (Python)</button>
+          <button class="opt" type="button" data-value="campur" aria-pressed="false">Campuran</button>
+        </div>
+        <p id="level-desc" style="font-size:0.8rem; margin-top:6px;">Fokus pada urutan blok (Sequence), Loop (Repeat), dan Kondisi (If-Then) ala Scratch.</p>
+
+        <h3>Mode Permainan</h3>
+        <div class="options" id="opt-mode">
+          <button class="opt" type="button" data-value="dua" aria-pressed="true">2 Tim (Satu Layar)</button>
+          <button class="opt" type="button" data-value="satu" aria-pressed="false">1 Tim Lawan Bot AI</button>
+        </div>
+
+        <div id="wrap-lawan" hidden>
+          <h3>Kemampuan Bot AI</h3>
+          <div class="options" id="opt-lawan">
+            <button class="opt" type="button" data-value="mudah" aria-pressed="false">Mudah</button>
+            <button class="opt" type="button" data-value="sedang" aria-pressed="true">Sedang</button>
+            <button class="opt" type="button" data-value="sulit" aria-pressed="false">Sulit</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="setup-col">
+        <h3>Nama Tim</h3>
+        <div class="oj-names">
+          <input type="text" id="n0" maxlength="18" value="Tim Merah">
+          <input type="text" id="n1" maxlength="18" value="Tim Biru">
+        </div>
+
+        <h3>Target Tiket Selesai</h3>
+        <div class="options" id="opt-target">
+          <button class="opt" type="button" data-value="5" aria-pressed="false">5</button>
+          <button class="opt" type="button" data-value="8" aria-pressed="true">8</button>
+          <button class="opt" type="button" data-value="10" aria-pressed="false">10</button>
+        </div>
+
+        <h3>Waktu</h3>
+        <div class="options" id="opt-waktu">
+          <button class="opt" type="button" data-value="240" aria-pressed="false">4 Menit</button>
+          <button class="opt" type="button" data-value="360" aria-pressed="true">6 Menit</button>
+          <button class="opt" type="button" data-value="480" aria-pressed="false">8 Menit</button>
+        </div>
+      </div>
+    </div>
+
+    <details class="oj-how">
+      <summary>Cara Bermain</summary>
+      <ol>
+        <li><b>Rebut Tiket:</b> Ketuk node/pin paket data yang muncul di peta jaringan secepat mungkin sebelum diambil lawan.</li>
+        <li><b>Compile Logika:</b> Jawab tantangan pemrograman (Scratch atau Python) untuk memproses paket. Salah jawab membekukan tim selama 4 detik!</li>
+        <li><b>Transmisi & Bug Jaringan:</b> Paket dikirim otomatis. Jika muncul peringatan gangguan (SyntaxError / Infinite Loop), pilih solusi debugging teraman.</li>
+        <li><b>Alokasi Memori (Kembalian Byte):</b> Client mengirim kapasitas memori berlebih; susun blok KB/MB untuk mengembalikan sisa memori yang pas.</li>
+      </ol>
+    </details>
+
+    <div class="actions">
+      <button class="secondary" id="close-settings" type="button" hidden>Lanjutkan</button>
+      <button class="primary" id="start" type="button">Mulai Misi</button>
+    </div>
+  </div>
+</div>
+
+<!-- OVERLAY HASIL -->
+<div class="overlay" id="overlay-result" role="dialog" aria-modal="true" hidden>
+  <div class="panel">
+    <h1 id="winner" style="text-align:center; font-size:1.8rem;">🏆 Selesai!</h1>
+    <p id="stats" style="text-align:center;"></p>
+    <table class="oj-tbl" id="lap"></table>
+    <div class="actions">
+      <button class="primary" id="again" type="button">Main Lagi</button>
+      <button class="secondary" id="settings-from-result" type="button">Ubah Pengaturan</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// === BANK SOAL SCRATCH & PYTHON ===
+const QUESTIONS = {
+  scratch: [
+    {
+      tag: 'Scratch: Loop',
+      visual: `<div class="scratch-block scratch-ctrl">repeat (4)</div><br>&nbsp;&nbsp;<div class="scratch-block">move (10) steps</div><br>&nbsp;&nbsp;<div class="scratch-block">turn ↻ (90) degrees</div>`,
+      q: 'Bentuk apa yang digambar oleh sprite dengan susunan blok di atas?',
+      opts: ['Persegi', 'Segitiga', 'Lingkaran', 'Garis Lurus'],
+      ans: 0, reward: 150
+    },
+    {
+      tag: 'Scratch: Variabel',
+      visual: `<div class="scratch-block" style="background:#ff8c1a">set [Skor] to (5)</div><br><div class="scratch-block" style="background:#ff8c1a">change [Skor] by (-2)</div>`,
+      q: 'Berapa nilai akhir variabel [Skor] setelah blok dijalankan?',
+      opts: ['3', '-2', '7', '5'],
+      ans: 0, reward: 120
+    },
+    {
+      tag: 'Scratch: Kondisi',
+      visual: `<div class="scratch-block scratch-ctrl">if <div class="scratch-block scratch-op">(15) > (10)</div> then</div><br>&nbsp;&nbsp;<div class="scratch-block" style="background:#9966ff">say [Lolos]</div><br><div class="scratch-block scratch-ctrl">else</div><br>&nbsp;&nbsp;<div class="scratch-block" style="background:#9966ff">say [Gagal]</div>`,
+      q: 'Apa yang akan diucapkan oleh sprite?',
+      opts: ['Lolos', 'Gagal', '15', 'Tidak ada'],
+      ans: 0, reward: 140
+    },
+    {
+      tag: 'Scratch: Koordinat',
+      visual: `<div class="scratch-block">go to x: (0) y: (0)</div><br><div class="scratch-block">change y by (50)</div>`,
+      q: 'Ke arah mana sprite berpindah pada panggung (Stage)?',
+      opts: ['Ke Atas', 'Ke Bawah', 'Ke Kanan', 'Ke Kiri'],
+      ans: 0, reward: 130
+    },
+    {
+      tag: 'Scratch: Operator',
+      visual: `<div class="scratch-block scratch-op">join [Kode] [Python]</div>`,
+      q: 'Apa hasil output dari blok operator penggabung teks di atas?',
+      opts: ['KodePython', 'Kode Python', '10', 'Error'],
+      ans: 0, reward: 120
+    }
+  ],
+  python: [
+    {
+      tag: 'Python: Tipe Data & Print',
+      visual: `x = "5"\ny = "3"\nprint(x + y)`,
+      q: 'Apa output yang tampil di konsol Python?',
+      opts: ['53', '8', 'Error', 'x + y'],
+      ans: 0, reward: 160
+    },
+    {
+      tag: 'Python: Perulangan (For)',
+      visual: `total = 0\nfor i in range(1, 4):\n    total += i\nprint(total)`,
+      q: 'Berapa nilai variabel total yang dicetak?',
+      opts: ['6', '10', '4', '3'],
+      ans: 0, reward: 180
+    },
+    {
+      tag: 'Python: List & Indeks',
+      visual: `bahasa = ["Scratch", "Python", "HTML"]\nprint(bahasa[1])`,
+      q: 'Elemen apa yang dicetak oleh kode tersebut?',
+      opts: ['Python', 'Scratch', 'HTML', '1'],
+      ans: 0, reward: 150
+    },
+    {
+      tag: 'Python: Percabangan',
+      visual: `energi = 20\nif energi >= 50:\n    print("Turbo")\nelse:\n    print("Hemat")`,
+      q: 'Apa keluaran dari program di atas?',
+      opts: ['Hemat', 'Turbo', '20', 'None'],
+      ans: 0, reward: 140
+    },
+    {
+      tag: 'Python: Operator Modulo',
+      visual: `sisa = 17 % 5\nprint(sisa)`,
+      q: 'Berapa hasil operasi modulo (%) tersebut?',
+      opts: ['2', '3', '3.4', '12'],
+      ans: 0, reward: 160
+    }
+  ]
+};
+
+// === KEJADIAN DI JALAN (DEBUGGING / KEAMANAN) ===
+const ROAD_EVENTS = [
+  {
+    title: '⚠️ Peringatan: Infinite Loop!',
+    desc: 'Skrip terjebak dalam perulangan tanpa henti (while True) yang memakan CPU 100%.',
+    opts: ['Tambahkan kondisi break / hentikan proses', 'Biarkan saja sampai laptop panas'],
+    ans: 0
+  },
+  {
+    title: '⚠️ Peringatan: IndentationError!',
+    desc: 'Baris kode di dalam blok fungsi Python tidak sejajar spasinya.',
+    opts: ['Rapikan indentasi (4 spasi)', 'Hapus semua tanda titik dua (:)'],
+    ans: 0
+  },
+  {
+    title: '⚠️ Peringatan: Wi-Fi Publik Terbuka!',
+    desc: 'Anda akan mengirim paket kredensial API melalui jaringan tanpa enkripsi.',
+    opts: ['Gunakan HTTPS / VPN terenkripsi', 'Kirim teks biasa agar cepat'],
+    ans: 0
+  }
+];
+
+// === AUDIO SYNTHESIZER SEDERHANA ===
+const AudioFX = {
+  enabled: true,
+  ctx: null,
+  play(type) {
+    if (!this.enabled) return;
+    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.connect(g); g.connect(this.ctx.destination);
+    const now = this.ctx.currentTime;
+    if (type === 'tap') { o.frequency.setValueAtTime(520, now); g.gain.exponentialRampToValueAtTime(0.01, now + 0.1); o.start(); o.stop(now + 0.1); }
+    if (type === 'ok') { o.frequency.setValueAtTime(587, now); o.frequency.setValueAtTime(880, now + 0.1); g.gain.exponentialRampToValueAtTime(0.01, now + 0.25); o.start(); o.stop(now + 0.25); }
+    if (type === 'err') { o.type = 'sawtooth'; o.frequency.setValueAtTime(160, now); g.gain.exponentialRampToValueAtTime(0.01, now + 0.3); o.start(); o.stop(now + 0.3); }
+  }
+};
+
+// === STATE GAME ===
+const state = {
+  running: false,
+  level: 'scratch',
+  mode: 'dua',
+  botSkill: 'sedang',
+  target: 8,
+  timeLeft: 360,
+  timerId: null,
+  pins: [],
+  teams: []
+};
+
+function initTeams() {
+  const n0 = document.getElementById('n0').value.trim() || 'Tim Merah';
+  const n1 = state.mode === 'satu' ? 'Bot AI 🤖' : (document.getElementById('n1').value.trim() || 'Tim Biru');
+  state.teams = [
+    { id: 0, name: n0, color: 'a', isBot: false, done: 0, score: 0, phase: 'idle', task: null, progress: 0, eventTriggered: false, eventActive: false, freezeUntil: 0, memCost: 0, memPaid: 0, memGiven: 0 },
+    { id: 1, name: n1, color: 'b', isBot: state.mode === 'satu', done: 0, score: 0, phase: 'idle', task: null, progress: 0, eventTriggered: false, eventActive: false, freezeUntil: 0, memCost: 0, memPaid: 0, memGiven: 0 }
+  ];
+}
+
+function spawnPins() {
+  const types = [
+    { label: '📦 Paket Loop', icon: '🔁' },
+    { label: '⚡ Skrip Variabel', icon: '🧮' },
+    { label: '🛡️ Cek Kondisi', icon: '🔀' },
+    { label: '🚀 Deploy App', icon: '📡' }
+  ];
+  state.pins = [];
+  for (let i = 0; i < 4; i++) {
+    const t = types[Math.floor(Math.random() * types.length)];
+    state.pins.push({ id: Math.random().toString(36).slice(2, 7), ...t });
+  }
+}
+
+function pickQuestion() {
+  let pool = [];
+  if (state.level === 'scratch') pool = QUESTIONS.scratch;
+  else if (state.level === 'python') pool = QUESTIONS.python;
+  else pool = [...QUESTIONS.scratch, ...QUESTIONS.python];
+  const raw = pool[Math.floor(Math.random() * pool.length)];
+  // Acak urutan pilihan jawaban
+  const mapped = raw.opts.map((text, idx) => ({ text, correct: idx === raw.ans }));
+  mapped.sort(() => Math.random() - 0.5);
+  return { ...raw, shuffled: mapped };
+}
+
+// === AKSI PEMAIN ===
+function claimPin(teamId, pinId) {
+  const team = state.teams[teamId];
+  if (!state.running || team.phase !== 'idle' || Date.now() < team.freezeUntil) return;
+  const idx = state.pins.findIndex(p => p.id === pinId);
+  if (idx === -1) return; // Sudah direbut lawan!
+
+  state.pins.splice(idx, 1);
+  if (state.pins.length < 2) {
+    const extra = [{ label: '📦 Paket Data', icon: '💾' }, { label: '🧩 Blok Fungsi', icon: '⚙️' }];
+    state.pins.push({ id: Math.random().toString(36).slice(2, 7), ...extra[Math.floor(Math.random() * 2)] });
+  }
+
+  AudioFX.play('tap');
+  team.phase = 'quiz';
+  team.task = pickQuestion();
+  renderAll();
+}
+
+function answerQuiz(teamId, choiceIdx) {
+  const team = state.teams[teamId];
+  if (team.phase !== 'quiz') return;
+  const chosen = team.task.shuffled[choiceIdx];
+  if (chosen && chosen.correct) {
+    AudioFX.play('ok');
+    team.phase = 'drive';
+    team.progress = 0;
+    team.eventTriggered = false;
+    team.eventActive = false;
+  } else {
+    AudioFX.play('err');
+    team.freezeUntil = Date.now() + 4000;
+    team.score = Math.max(0, team.score - 30);
+    team.phase = 'idle';
+    team.task = null;
+  }
+  renderAll();
+}
+
+function resolveEvent(teamId, optIdx) {
+  const team = state.teams[teamId];
+  if (!team.eventActive) return;
+  if (optIdx === team.currentEvent.ans) {
+    AudioFX.play('ok');
+    team.eventActive = false;
+  } else {
+    AudioFX.play('err');
+    team.score = Math.max(0, team.score - 40);
+    team.eventActive = false;
+  }
+  renderAll();
+}
+
+function addMemByte(teamId, amount) {
+  const team = state.teams[teamId];
+  if (team.phase !== 'change') return;
+  AudioFX.play('tap');
+  team.memGiven += amount;
+  const targetChange = team.memPaid - team.memCost;
+
+  if (team.memGiven === targetChange) {
+    AudioFX.play('ok');
+    team.done += 1;
+    team.score += team.task.reward;
+    team.phase = 'idle';
+    team.task = null;
+    checkWin();
+  } else if (team.memGiven > targetChange) {
+    AudioFX.play('err');
+    team.memGiven = 0; // Reset susunan jika kelebihan
+  }
+  renderAll();
+}
+
+// === LOOP SIMULASI & BOT AI ===
+function tick() {
+  if (!state.running) return;
+  state.timeLeft -= 1;
+  if (state.timeLeft <= 0) {
+    endGame('Waktu Habis!');
+    return;
+  }
+
+  state.teams.forEach(team => {
+    // Simulasi pengiriman paket (drive)
+    if (team.phase === 'drive' && !team.eventActive) {
+      team.progress += 25;
+      // Munculkan kejadian bug di tengah jalan (50%)
+      if (team.progress >= 50 && !team.eventTriggered && Math.random() < 0.65) {
+        team.eventTriggered = true;
+        team.eventActive = true;
+        team.currentEvent = ROAD_EVENTS[Math.floor(Math.random() * ROAD_EVENTS.length)];
+        if (team.isBot) setTimeout(() => resolveEvent(team.id, 0), 1500);
+      }
+      if (team.progress >= 100) {
+        // Masuk tahap kembalian memori (KB)
+        const costs = [15, 25, 35, 40, 60];
+        const cost = costs[Math.floor(Math.random() * costs.length)];
+        const paid = cost + [10, 15, 20, 25, 30][Math.floor(Math.random() * 5)];
+        team.memCost = cost;
+        team.memPaid = paid;
+        team.memGiven = 0;
+        team.phase = 'change';
+      }
+    }
+
+    // Logika Bot AI
+    if (team.isBot && Date.now() >= team.freezeUntil) {
+      const speed = state.botSkill === 'mudah' ? 0.25 : state.botSkill === 'sedang' ? 0.45 : 0.7;
+      if (team.phase === 'idle' && state.pins.length > 0 && Math.random() < speed) {
+        claimPin(team.id, state.pins[0].id);
+      } else if (team.phase === 'quiz' && Math.random() < speed) {
+        const correctIdx = team.task.shuffled.findIndex(o => o.correct);
+        answerQuiz(team.id, Math.random() < 0.85 ? correctIdx : 0);
+      } else if (team.phase === 'change' && Math.random() < speed + 0.2) {
+        const need = (team.memPaid - team.memCost) - team.memGiven;
+        if (need >= 20) addMemByte(team.id, 20);
+        else if (need >= 10) addMemByte(team.id, 10);
+        else if (need >= 5) addMemByte(team.id, 5);
+      }
+    }
+  });
+
+  renderAll();
+}
+
+function checkWin() {
+  const winner = state.teams.find(t => t.done >= state.target);
+  if (winner) {
+    endGame(`🏆 ${winner.name} Menang!`);
+  }
+}
+
+function endGame(headline) {
+  state.running = false;
+  clearInterval(state.timerId);
+  const [t0, t1] = state.teams;
+  let finalTitle = headline;
+  if (headline === 'Waktu Habis!') {
+    if (t0.score > t1.score) finalTitle = `🏆 ${t0.name} Menang Poin!`;
+    else if (t1.score > t0.score) finalTitle = `🏆 ${t1.name} Menang Poin!`;
+    else finalTitle = '🤝 Pertandingan Seri!';
+  }
+
+  document.getElementById('winner').textContent = finalTitle;
+  document.getElementById('stats').textContent = `Target Misi: ${state.target} Tiket | Mode: ${state.level.toUpperCase()}`;
+  document.getElementById('lap').innerHTML = `
+    <thead><tr><th>Tim</th><th>Tiket Selesai</th><th>Total Skor (Pts)</th></tr></thead>
+    <tbody>
+      <tr><td><b>${t0.name}</b></td><td>${t0.done} / ${state.target}</td><td>${t0.score} pts</td></tr>
+      <tr><td><b>${t1.name}</b></td><td>${t1.done} / ${state.target}</td><td>${t1.score} pts</td></tr>
+    </tbody>
+  `;
+  document.getElementById('overlay-result').hidden = false;
+}
+
+// === RENDER UI ===
+function renderAll() {
+  const m = String(Math.floor(state.timeLeft / 60)).padStart(2, '0');
+  const s = String(state.timeLeft % 60).padStart(2, '0');
+  document.getElementById('clock').textContent = `${m}:${s}`;
+
+  document.getElementById('score-bar').innerHTML = state.teams.map(t => `
+    <div class="score-pill ${t.color}">
+      <span>${t.name}</span>
+      <span>• ${t.done}/${state.target} Tiket</span>
+      <span>• ${t.score} pts</span>
+    </div>
+  `).join('');
+
+  const panelsEl = document.getElementById('panels');
+  panelsEl.innerHTML = state.teams.map(t => {
+    const frozen = Date.now() < t.freezeUntil;
+    const freezeSec = Math.ceil((t.freezeUntil - Date.now()) / 1000);
+
+    let bodyHTML = '';
+    if (t.phase === 'idle') {
+      bodyHTML = `
+        <p style="font-size:0.85rem; color:#94a3b8; margin-bottom:12px;">Rebut tiket paket data sebelum diambil tim lawan!</p>
+        <div class="pin-grid">
+          ${state.pins.map(p => `
+            <button class="order-pin" onclick="claimPin(${t.id}, '${p.id}')">
+              <span style="font-size:1.6rem;">${p.icon}</span>
+              <span style="font-size:0.8rem; font-weight:700;">${p.label}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else if (t.phase === 'quiz') {
+      const isScratch = t.task.tag.startsWith('Scratch');
+      bodyHTML = `
+        <div class="task-box">
+          <span class="badge ${isScratch ? 'scratch' : 'python'}">${t.task.tag}</span>
+          <div class="code-snippet">${t.task.visual}</div>
+          <div style="font-weight:700; font-size:0.9rem;">${t.task.q}</div>
+          <div class="choices">
+            ${t.task.shuffled.map((opt, i) => `
+              <button class="choice-btn" onclick="answerQuiz(${t.id}, ${i})">${opt.text}</button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    } else if (t.phase === 'drive') {
+      if (t.eventActive) {
+        bodyHTML = `
+          <div class="task-box" style="border-color:#ef4444;">
+            <span class="badge event">${t.currentEvent.title}</span>
+            <p style="font-size:0.85rem; color:#e2e8f0;">${t.currentEvent.desc}</p>
+            <div class="choices" style="grid-template-columns:1fr;">
+              ${t.currentEvent.opts.map((o, i) => `
+                <button class="choice-btn" onclick="resolveEvent(${t.id}, ${i})">${o}</button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else {
+        bodyHTML = `
+          <div class="task-box" style="text-align:center;">
+            <span class="badge deploy">📡 Mengirim Paket Data...</span>
+            <div style="font-size:2rem; margin:6px 0;">🛵💨</div>
+            <div class="progress-track"><div class="progress-fill" style="width:${t.progress}%"></div></div>
+            <p style="font-size:0.8rem; color:#94a3b8;">Transmisi ke server tujuan (${t.progress}%)</p>
+          </div>
+        `;
+      }
+    } else if (t.phase === 'change') {
+      const need = t.memPaid - t.memCost;
+      bodyHTML = `
+        <div class="task-box">
+          <span class="badge deploy">💾 Alokasi Kembalian Memori</span>
+          <p style="font-size:0.85rem; color:#e2e8f0;">
+            Biaya Paket: <b>${t.memCost} KB</b> | Kuota Diterima: <b>${t.memPaid} KB</b><br>
+            Kembalikan sisa kuota sebesar: <b style="color:#38bdf8; font-size:1rem;">${need} KB</b>
+          </p>
+          <div style="background:#1e293b; padding:8px; border-radius:8px; font-family:monospace;">
+            Terkumpul: <b>${t.memGiven} KB</b> / ${need} KB
+          </div>
+          <div class="byte-pool">
+            <button class="byte-chip" onclick="addMemByte(${t.id}, 5)">+5 KB</button>
+            <button class="byte-chip" onclick="addMemByte(${t.id}, 10)">+10 KB</button>
+            <button class="byte-chip" onclick="addMemByte(${t.id}, 20)">+20 KB</button>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <section class="team-panel ${t.color}">
+        <div class="panel-head">
+          <span>${t.name}</span>
+          <span>${t.phase === 'idle' ? 'Siap Terima Order' : 'Sedang Memproses'}</span>
+        </div>
+        <div class="map-area">${bodyHTML}</div>
+        <div class="freeze-mask" ${frozen ? '' : 'hidden'}>
+          <div style="font-size:2.2rem;">❄️</div>
+          <h3 style="color:#f87171; margin:6px 0;">Syntax Error / Beku!</h3>
+          <p style="font-size:0.85rem; color:#cbd5e1;">Sistem reboot dalam <b>${freezeSec} detik</b>...</p>
+        </div>
+      </section>
+    `;
+  }).join('');
+}
+
+// === PENGATURAN & EVENT LISTENER ===
+function bindOptionGroup(groupId, callback) {
+  const container = document.getElementById(groupId);
+  container.querySelectorAll('.opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      container.querySelectorAll('.opt').forEach(b => b.setAttribute('aria-pressed', 'false'));
+      btn.setAttribute('aria-pressed', 'true');
+      callback(btn.dataset.value);
+    });
+  });
+}
+
+bindOptionGroup('opt-level', val => {
+  state.level = val;
+  const desc = {
+    scratch: 'Fokus pada urutan blok (Sequence), Loop (Repeat), dan Kondisi (If-Then) ala Scratch.',
+    python: 'Fokus pada sintaks teks Python: variabel, string, list, modulo, dan perulangan for.',
+    campur: 'Kombinasi soal logika blok Scratch dan pemrograman teks Python.'
+  };
+  document.getElementById('level-desc').textContent = desc[val];
+});
+
+bindOptionGroup('opt-mode', val => {
+  state.mode = val;
+  document.getElementById('wrap-lawan').hidden = (val === 'dua');
+  document.getElementById('n1').disabled = (val === 'satu');
+});
+
+bindOptionGroup('opt-lawan', val => state.botSkill = val);
+bindOptionGroup('opt-target', val => state.target = Number(val));
+bindOptionGroup('opt-waktu', val => state.timeLeft = Number(val));
+
+function startGame() {
+  const selectedTime = document.querySelector('#opt-waktu .opt[aria-pressed="true"]').dataset.value;
+  state.timeLeft = Number(selectedTime);
+  initTeams();
+  spawnPins();
+  state.running = true;
+  document.getElementById('overlay-setup').hidden = true;
+  document.getElementById('overlay-result').hidden = true;
+  document.getElementById('close-settings').hidden = false;
+  clearInterval(state.timerId);
+  state.timerId = setInterval(tick, 1000);
+  renderAll();
+}
+
+document.getElementById('start').addEventListener('click', startGame);
+document.getElementById('again').addEventListener('click', startGame);
+document.getElementById('open-settings').addEventListener('click', () => {
+  document.getElementById('overlay-setup').hidden = false;
+});
+document.getElementById('close-settings').addEventListener('click', () => {
+  document.getElementById('overlay-setup').hidden = true;
+});
+document.getElementById('settings-from-result').addEventListener('click', () => {
+  document.getElementById('overlay-result').hidden = true;
+  document.getElementById('overlay-setup').hidden = false;
+});
+document.getElementById('btn-sfx').addEventListener('click', e => {
+  AudioFX.enabled = !AudioFX.enabled;
+  e.currentTarget.setAttribute('aria-pressed', String(AudioFX.enabled));
+  e.currentTarget.textContent = AudioFX.enabled ? '🔊' : '🔇';
+});
+document.getElementById('btn-fs').addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen();
+});
+</script>
+</body>
+</html>
